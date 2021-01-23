@@ -1,0 +1,26 @@
+
+
+Anomalous Chemical Shift Assignments:
+
+The assigned chemical shifts in the following table have been reported as 
+anomalous, suspicious, or duplicate (A, S or D respectively, in the Error Msg. 
+column) by the software currently employed by BMRB to check for chemical shift 
+outliers [Moseley, et al., J. Biomol. NMR 28, 341-355 (2004)].  Please verify 
+these assignments by replacing the question marks in the 'Code' column of the 
+table with the appropriate code.  The codes to use are: V = verified, 
+D = delete, and R = replace.  Where R is indicated, please supply the revised 
+chemical shift value in the Replace C.S. column of the table.  If there are a 
+large number of revised chemical shifts, it may be more convenient to edit the 
+full NMR-STAR file.  Please inform the annotator in charge of the entry of your 
+modifications.
+
+                                                               Author Verify
+Mol  Res.    Res.    Atom    Observed  Error Expected  Std.    Code   Replace
+ID   #       Type    ID      C.S.      Msg.  C.S.      Dev.            C.S.
+-----------------------------------------------------------------------------
+ 1   140     GLY     H       11.461    S     8.34      0.74     ?       ? 
+ 1   140     GLY     N       125.209   S    109.91    4.29     ?       ? 
+ 1   265     ARG     C       181.702   A    176.49    2.16     ?       ? 
+
+The full report is available from this URL:
+
