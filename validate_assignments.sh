@@ -40,11 +40,11 @@ ANNO_LTR_FILE=AVS_anomalous_$BASE_BMRB_FILE.ltr
 
 if [ $STAR_FORMAT == "2.1" ]
 then
-  AVS_SCRIPT="/bmrb/lib/avs/validate_assignments.pl"
+  AVS_SCRIPT="/projects/BMRB/software/avs/validate_assignments.pl"
 fi
 if [ $STAR_FORMAT == "3.0" ]
 then
-  AVS_SCRIPT="/bmrb/lib/avs/validate_assignments_30.pl"
+  AVS_SCRIPT="/projects/BMRB/software/avs/validate_assignments_30.pl"
 fi
 
 if [ -f $FULL_REPORT_FILE ]

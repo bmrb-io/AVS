@@ -26,7 +26,7 @@
 #	author. 
 
 #  Set the AVS PATH to point to where AVS is installed.
-AVS_PATH="/bmrb/lib/avs"
+AVS_PATH="/projects/BMRB/software/avs"
 
 if [ $# -ne 2 ]
 then
