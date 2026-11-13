@@ -15,6 +15,10 @@ use Math::MatrixReal;
 use strict;
 use Carp;
 
+# Without this, AUTOLOAD gets the DESTROY call when each object is freed,
+# and croaks because DESTROY isn't a field.
+sub DESTROY {}
+
 sub AUTOLOAD
   {
   my $this = shift @_;

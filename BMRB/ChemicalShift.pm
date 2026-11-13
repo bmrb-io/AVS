@@ -82,6 +82,10 @@ sub clone
   }
 
 
+# Without this, AUTOLOAD gets the DESTROY call when each object is freed,
+# and croaks because DESTROY isn't a field.
+sub DESTROY {}
+
 sub AUTOLOAD
   {
   my $self = shift @_;
