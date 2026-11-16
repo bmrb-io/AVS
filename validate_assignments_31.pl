@@ -554,11 +554,10 @@ foreach my $entity (sort { $$a{"entity_id"} <=> $$b{"entity_id"}; } (values %{$$
 # XXX David Tolmie Addition
       if ($star_output && ! $anno_ltr_output)
 	{
-	# fix by Dimitri Maziuk 9/9/2010
-	my ($comp_id, $comp_index_id) = ($res_name =~ /^([^0-9]*)([0-9]+)$/);
-        if ($comp_index_id != "")
+	my ($comp_id, $comp_index_id) = &star_residue($residue);
+        if ($comp_index_id ne "")
           {
-	  push @avs_star_residue_table, "1 1 " . $$entity{"entity_id" } . " " . $comp_index_id . " " . uc(&convert_aa1to3($comp_id)) . " " . "UNSUPPORTED . . . . . . . " . $entry_id . " 1\n";
+	  push @avs_star_residue_table, "1 1 " . $$entity{"entity_id" } . " " . $comp_index_id . " " . $comp_id . " " . "UNSUPPORTED . . . . . . . " . $entry_id . " 1\n";
 	  }
 	}
       elsif ($star_output && $anno_ltr_output)
@@ -798,11 +797,9 @@ foreach my $entity (sort { $$a{"entity_id"} <=> $$b{"entity_id"}; } (values %{$$
     # print Status Info
     if ($star_output && ! $anno_ltr_output)
       {
-	# fix by Dimitri Maziuk 9/9/2010
-      my ($comp_id, $comp_index_id) = ($res_name =~ /^([^0-9]*)([0-9]+)$/);
+      my ($comp_id, $comp_index_id) = &star_residue($residue);
 # XXX David Tolmie added
-      #  $entry_line_start = $entry_id . " 1 1 1 " . $$entity{"entity_id"} . " " . $comp_index_id . " " . uc(&convert_aa1to3($comp_id)) . " ";
-      $entry_line_start = " 1 1 " . $$entity{"entity_id"} . " " . $comp_index_id . " " . uc(&convert_aa1to3($comp_id)) . " ";
+      $entry_line_start = " 1 1 " . $$entity{"entity_id"} . " " . $comp_index_id . " " . $comp_id . " ";
       $entry_line_end = " " . $entry_id . " 1 ";
       my $residue_row = $entry_line_start . $overall_status . " " . $typing_status . " ";
       if ($rule_break_status ne "")
@@ -834,8 +831,7 @@ foreach my $entity (sort { $$a{"entity_id"} <=> $$b{"entity_id"}; } (values %{$$
       }
     elsif ($star_output && $anno_ltr_output)
       {
-      # fix by Dimitri Maziuk 9/9/2010
-      my ($comp_id, $comp_index_id) = ($res_name =~ /^([^0-9]*)([0-9]+)$/);
+      my ($comp_id, $comp_index_id) = &star_residue($residue);
       my $ws1 = "       ";
       if (length($comp_index_id) == 2) 
 	{ $ws1 = "      "; }
@@ -844,7 +840,7 @@ foreach my $entity (sort { $$a{"entity_id"} <=> $$b{"entity_id"}; } (values %{$$
       elsif (length($comp_index_id) == 4) 
 	{ $ws1 = "   "; }
       my $ws2 = "     ";
-      $entry_line_start = " 1   " . $comp_index_id . $ws1 . uc(&convert_aa1to3($comp_id)) . $ws2;
+      $entry_line_start = " 1   " . $comp_index_id . $ws1 . $comp_id . $ws2;
       }
     else
 # XXX_end
@@ -1379,6 +1375,21 @@ if ($output_bmrb_filename ne "")
 # Parameters:
 #	$bmrb_hlist - reference to bmrb hash structure.
 #
+# The residue's Comp_ID (three letters for an amino acid) and Comp_index_ID for the STAR output. They are taken from
+# the residue rather than split out of its name (the code followed by the number), which went wrong for codes with
+# digits in them (PO4, or a Comp_ID entered as a number) and for negative residue numbers, giving wrong values or an
+# empty one, which leaves the row a value short. A code STAR can't take as it is (empty, or with spaces or a leading
+# character that means something to STAR) is quoted.
+sub star_residue
+  {
+  my $residue = shift @_;
+  my $comp_id = uc(&convert_aa1to3($$residue{"aa"}));
+  if ($comp_id eq "" || $comp_id =~ /\s/ || $comp_id =~ /^[_\$#'";\[\]]/ || $comp_id =~ /^(data|save|loop|stop|global)_/i)
+    { $comp_id = ($comp_id =~ /'/) ? "\"" . $comp_id . "\"" : "'" . $comp_id . "'"; }
+  return ($comp_id, $$residue{"index"});
+  }
+
+
 sub aa_frequencies
   {
     my $bmrb_hlist = shift @_;
