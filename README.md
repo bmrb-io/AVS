@@ -67,18 +67,41 @@ The statistics and the rules are those built into the Perl (`avs_rs/src/tables.j
 
 ## Limits
 
-These are AVS's own, and the port keeps them so that its reports are the Perl's.
+These are AVS's own. `reports()` and `letter()` keep them, so that what they make is what the Perl makes;
+`entry_reports()` is the way round them.
 
 - Shifts are filed by entity, residue and atom, whatever assigned chemical shift list and whatever chain
   (`Entity_assembly_ID`) they are from, and only the first value of each atom is checked; the atom is marked
   Duplicate. So for an entry with more than one shift list, or more than one chain of an entity, the report is of the
-  first list or chain, with atoms from the others where the first has none. To check each on its own, run AVS on a
-  copy of the entry with just that chain's rows of that list, as the BMRB API does.
-- The STAR report writes 1 as every residue's `Entity_assembly_ID` and `Assembly_ID`.
+  first list or chain, with atoms from the others where the first has none. `entry_reports()` runs AVS on each
+  chain of each list on its own.
+- The STAR report writes 1 as every residue's `Entity_assembly_ID` and `Assembly_ID`. `entry_reports()` writes the
+  chain's `Entity_assembly_ID`.
 - A Mistyped residue is in the full report but never in the STAR report, which can only be asked for Anomalous and
-  Suspicious residues.
+  Suspicious residues, nor in the letter unless one of its shifts is flagged. `entry_reports()` puts them in both.
 
 ## Using it
+
+For the reports BMRB sends to authors and keeps with a released entry:
+
+    import avs_rs
+    reports = avs_rs.entry_reports(entry)                # a pynmrstar Entry
+    reports.full, reports.star, reports.letter, reports.reported
+
+`entry_reports()` runs AVS on each chain of each assigned chemical shift list, on a copy of the entry with only that
+chain's shifts in that list. What it makes differs from the Perl's reports in these ways:
+
+- with more than one chain or list, the full report is a full report for each, under a heading naming the list and
+  the chain, and the letter's rows are under the same headings (with one chain in one list the full report is the
+  same as `reports()` makes);
+- the STAR report has each chain's `Entity_assembly_ID`, a last column `Assigned_chem_shift_list_ID`, and the
+  residues that are Mistyped or Anomalous overall (or the statuses given as the second argument, which may include
+  Suspicious); `reported` says whether there are any;
+- the letter has each chain's ID in its "Mol ID" column, and after the table of shifts a table of the Mistyped
+  residues, with the carbon shifts that were tested and the residue types they fit best.
+
+An entity with no shifts in any list is not reported on. The functions below make the reports as the Perl does, for
+the entry as a whole, and are what the port is checked against the Perl with:
 
     import avs_rs
     text = avs_rs.entry_text(entry)                      # the copy of a pynmrstar Entry that AVS reads

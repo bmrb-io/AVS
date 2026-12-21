@@ -22,12 +22,27 @@ pub fn run_json(entry_id: &str, input_json: &str) -> Result<(String, String), St
 /// As run_json(), with the STAR report holding the residues whose overall status is one of star_statuses
 /// ("Anomalous", "Suspicious").
 pub fn run_json_with(entry_id: &str, input_json: &str, star_statuses: &[&str]) -> Result<(String, String), String> {
-    if let Some(unknown) = star_statuses.iter().find(|status| !["Anomalous", "Suspicious"].contains(status)) {
-        return Err(format!("unknown overall status {:?}: it's Anomalous or Suspicious", unknown));
-    }
+    check_statuses(star_statuses, &["Anomalous", "Suspicious"])?;
     let input: avs::Input = serde_json::from_str(input_json).map_err(|error| format!("bad AVS input: {}", error))?;
     let reports = avs::run_with(entry_id, &input, star_statuses);
     Ok((reports.full, reports.anomalous))
+}
+
+fn check_statuses(star_statuses: &[&str], allowed: &[&str]) -> Result<(), String> {
+    match star_statuses.iter().find(|status| !allowed.contains(status)) {
+        Some(unknown) => Err(format!("unknown overall status {:?}: it's one of {}", unknown, allowed.join(", "))),
+        None => Ok(()),
+    }
+}
+
+/// The reports on an entry from a run on each chain of each shift list (avs::run_entry()), from the JSON of the runs:
+/// a list of {"chain_id", "list_id", "list_name", "input"}. Gives the full report, the STAR report, the annotator
+/// letter, and whether any residue has one of star_statuses ("Mistyped", "Anomalous", "Suspicious").
+pub fn entry_json(entry_id: &str, runs_json: &str, star_statuses: &[&str]) -> Result<(String, String, String, bool), String> {
+    check_statuses(star_statuses, &["Mistyped", "Anomalous", "Suspicious"])?;
+    let runs: Vec<avs::ScopedInput> = serde_json::from_str(runs_json).map_err(|error| format!("bad AVS input: {}", error))?;
+    let reports = avs::run_entry(entry_id, &runs, star_statuses);
+    Ok((reports.full, reports.star, reports.letter, reports.reported))
 }
 
 /// The annotator letter (the Perl's -anno_ltr), from the same JSON.
@@ -59,10 +74,21 @@ mod python {
         py.allow_threads(|| super::letter_json(entry_id, input_json)).map_err(PyValueError::new_err)
     }
 
+    /// run_entry(entry_id, runs_json, star_statuses) -> (full_report, star_report, letter, reported)
+    #[pyfunction]
+    fn run_entry(py: Python<'_>, entry_id: &str, runs_json: &str, star_statuses: Vec<String>) -> PyResult<(String, String, String, bool)> {
+        py.allow_threads(|| {
+            let statuses: Vec<&str> = star_statuses.iter().map(String::as_str).collect();
+            super::entry_json(entry_id, runs_json, &statuses)
+        })
+        .map_err(PyValueError::new_err)
+    }
+
     #[pymodule]
     fn _avs_rs(module: &Bound<'_, PyModule>) -> PyResult<()> {
         module.add_function(wrap_pyfunction!(run, module)?)?;
         module.add_function(wrap_pyfunction!(letter, module)?)?;
+        module.add_function(wrap_pyfunction!(run_entry, module)?)?;
         module.add("TABLES_SOURCE", "validate_assignments_31.pl")?;
         Ok(())
     }

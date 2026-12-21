@@ -72,9 +72,48 @@ pub struct Reports {
     pub letter: String,
 }
 
+/// What a run on part of an entry is of: one chain's shifts in one assigned chemical shift list.
+#[derive(Deserialize, Debug)]
+pub struct Scope {
+    /// The chain's Entity_assembly_ID, written in the STAR report and the letter in place of the Perl's 1
+    pub chain_id: String,
+    /// The shift list's ID, written in the STAR report's Assigned_chem_shift_list_ID
+    pub list_id: String,
+    /// The shift list's saveframe name
+    pub list_name: String,
+}
+
+/// One run of run_entry(): what AVS reads from a copy of the entry with only the shifts of the scope.
+#[derive(Deserialize, Debug)]
+pub struct ScopedInput {
+    #[serde(flatten)]
+    pub scope: Scope,
+    pub input: Input,
+}
+
+/// The reports on an entry as a whole, from a run on each chain of each shift list.
+pub struct EntryReports {
+    pub full: String,
+    pub star: String,
+    pub letter: String,
+    /// Whether any residue has one of the overall statuses the STAR report was asked for
+    pub reported: bool,
+}
+
+/// What a run makes, before it's put into reports.
+struct Parts {
+    full: String,
+    star_residues: String,
+    star_shifts: String,
+    star_prtl: String,
+    letter_rows: String,
+    mistyped_rows: String,
+    reported: bool,
+}
+
 /// A row of the annotator letter's table for a shift whose comment is (A), (S) or (D), as the Perl lays it out:
 /// its padding goes by the lengths of the values, for those lengths it was written for.
-fn letter_row(index: &str, comp_id: &str, atom: &str, value: &str, code: &str, mean: &str, std: &str) -> String {
+fn letter_row(mol: &str, index: &str, comp_id: &str, atom: &str, value: &str, code: &str, mean: &str, std: &str) -> String {
     let spaces = |count: usize| " ".repeat(count);
     let ws1 = match index.len() { 2 => 6, 3 => 5, 4 => 3, _ => 7 };
     let ws3 = match atom.len() { 2 => 6, 4 => 4, 1 => 7, _ => 5 };
@@ -93,8 +132,8 @@ fn letter_row(index: &str, comp_id: &str, atom: &str, value: &str, code: &str, m
     };
     let ws4 = match std_info.len() { 3 => 5, 5 => 3, 6 => 2, 2 => 6, 1 => 7, _ => 4 };
     format!(
-        " 1   {}{}{}     {}{}{}{}{}{}{} ?       ? \n",
-        index, spaces(ws1), comp_id, atom, spaces(ws3), value, spaces(before_code), code, expected, spaces(ws4)
+        " {:<4}{}{}{}     {}{}{}{}{}{}{} ?       ? \n",
+        mol, index, spaces(ws1), comp_id, atom, spaces(ws3), value, spaces(before_code), code, expected, spaces(ws4)
     )
 }
 
@@ -341,6 +380,55 @@ pub fn run(entry_id: &str, input: &Input) -> Reports {
 /// -anomalous ("Anomalous"), -suspicious ("Suspicious") and -notconsistent (both) with -star-output. Residues
 /// AVS doesn't support are in it whatever is asked for, as in the Perl's.
 pub fn run_with(entry_id: &str, input: &Input, star_statuses: &[&str]) -> Reports {
+    let parts = analyse(entry_id, input, star_statuses, None);
+    Reports {
+        full: parts.full,
+        anomalous: star_report(entry_id, &parts.star_residues, &parts.star_shifts, &parts.star_prtl, false),
+        letter: letter(&parts.letter_rows, ""),
+    }
+}
+
+/// The reports on an entry from a run on each chain of each assigned chemical shift list (AVS files shifts by entity,
+/// residue and atom, so in one run it checks only the first value it's given for an atom). They differ from run()'s:
+/// the STAR report has each chain's Entity_assembly_ID and an Assigned_chem_shift_list_ID column, and can be asked
+/// for Mistyped residues, which the Perl never puts in it; the letter has each chain's ID, and a table of the
+/// mistyped residues; and with more than one run, each has its own full report under a heading, and its rows of the
+/// letter under one.
+pub fn run_entry(entry_id: &str, runs: &[ScopedInput], star_statuses: &[&str]) -> EntryReports {
+    let mut full = String::new();
+    let (mut residues, mut shifts, mut prtl) = (String::new(), String::new(), String::new());
+    let (mut letter_rows, mut mistyped_rows) = (String::new(), String::new());
+    let mut reported = false;
+    let several = runs.len() > 1;
+    for run in runs {
+        let parts = analyse(entry_id, &run.input, star_statuses, Some(&run.scope));
+        let heading = format!("Assigned chemical shift list {} ({}), chain {}", run.scope.list_id, run.scope.list_name, run.scope.chain_id);
+        if several {
+            write!(full, "\n===========================================================================\n{}\n===========================================================================\n", heading).unwrap();
+        }
+        full.push_str(&parts.full);
+        residues.push_str(&parts.star_residues);
+        shifts.push_str(&parts.star_shifts);
+        prtl.push_str(&parts.star_prtl);
+        for (rows, part) in [(&mut letter_rows, &parts.letter_rows), (&mut mistyped_rows, &parts.mistyped_rows)] {
+            if !part.is_empty() {
+                if several {
+                    write!(rows, "{}{}:\n", if rows.is_empty() { "" } else { "\n" }, heading).unwrap();
+                }
+                rows.push_str(part);
+            }
+        }
+        reported |= parts.reported;
+    }
+    EntryReports { full, star: star_report(entry_id, &residues, &shifts, &prtl, true), letter: letter(&letter_rows, &mistyped_rows), reported }
+}
+
+fn analyse(entry_id: &str, input: &Input, star_statuses: &[&str], scope: Option<&Scope>) -> Parts {
+    let chain = scope.map_or("1", |scope| scope.chain_id.as_str());
+    // The last column of the STAR report's rows, in run_entry()'s
+    let list_column = scope.map_or(String::new(), |scope| format!("{} ", scope.list_id));
+    let mut mistyped_rows = String::new();
+    let mut reported = false;
     let tables = tables();
     let type_precision = ((-1.0 * (1.0f64 - TYPE_SUM_CHECK).ln()) / 10f64.ln()).trunc() as i32;
     let scale = 10f64.powi(type_precision);
@@ -414,7 +502,7 @@ pub fn run_with(entry_id: &str, input: &Input, star_statuses: &[&str]) -> Report
 
             if !polypeptide || !AMINO_ACIDS.contains(&aa) {
                 if !index.is_empty() {
-                    writeln!(star_residues, "1 1 {} {} {} UNSUPPORTED . . . . . . . {} 1", entity_id, index, comp_id, entry_id).unwrap();
+                    writeln!(star_residues, "1 {} {} {} {} UNSUPPORTED . . . . . . . {} 1{}", chain, entity_id, index, comp_id, entry_id, if scope.is_some() { format!(" {}", list_column) } else { String::new() }).unwrap();
                 }
                 write!(full, "{} Overall Status: Residue type {} not supported.\n\n\n\n", full_name, aa).unwrap();
                 continue;
@@ -611,16 +699,31 @@ pub fn run_with(entry_id: &str, input: &Input, star_statuses: &[&str]) -> Report
                         continue;
                     }
                     let stat = tables.stat(aa, atom).expect("a shift with one of these comments has statistics");
-                    letter_rows.push_str(&letter_row(index, &comp_id, atom, first(shift_values(atom)), code, &stat.mean.text, &fmt(stat.variance.sqrt())));
+                    letter_rows.push_str(&letter_row(chain, index, &comp_id, atom, first(shift_values(atom)), code, &stat.mean.text, &fmt(stat.variance.sqrt())));
                 }
+            }
+
+            // The letter's table of mistyped residues: the carbon shifts typing went by, and what they fit
+            if overall == "Mistyped" {
+                let carbons: Vec<String> = typing_shifts.iter().map(|(atom, _)| format!("{} {}", atom, first(shift_values(atom)))).collect();
+                let fits: Vec<String> = prtl
+                    .iter()
+                    .map(|(typed, p)| (typed, truncated(*p)))
+                    .filter(|(_, value)| *value > 0.0)
+                    .take(3)
+                    .map(|(typed, value)| format!("{} {}", convert_aa1to3(typed).to_uppercase(), fmt(value)))
+                    .collect();
+                writeln!(mistyped_rows, " {:<4}{:<8}{:<8}{}", chain, index, comp_id, carbons.join(", ")).unwrap();
+                writeln!(mistyped_rows, "                     fit: {}", if fits.is_empty() { "no residue type in the sequence".to_string() } else { fits.join(", ") }).unwrap();
             }
 
             // The STAR report has only the residues with the overall statuses asked for
             if !star_statuses.contains(&overall) {
                 continue;
             }
-            let start = format!(" 1 1 {} {} {} ", entity_id, index, comp_id);
-            let end = format!(" {} 1 ", entry_id);
+            reported = true;
+            let start = format!(" 1 {} {} {} {} ", chain, entity_id, index, comp_id);
+            let end = format!(" {} 1 {}", entry_id, list_column);
             let mut row = format!("{}{} {} {} ", start, overall, typing_status, rule_status);
             for nucleus in NUCLEI_STAR {
                 write!(row, "{} ", statuses[NUCLEI.iter().position(|other| *other == nucleus).unwrap()]).unwrap();
@@ -695,7 +798,7 @@ pub fn run_with(entry_id: &str, input: &Input, star_statuses: &[&str]) -> Report
         full.push_str(&error_summary);
     }
 
-    Reports { full, anomalous: star_report(entry_id, &star_residues, &star_shifts, &star_prtl), letter: letter(&letter_rows) }
+    Parts { full, star_residues, star_shifts, star_prtl, letter_rows, mistyped_rows, reported }
 }
 
 /// The atoms an amino acid has statistics for, in a fixed order (shift_order() then sorts them).
@@ -706,11 +809,36 @@ fn ave_atoms(tables: &Tables, aa: &str) -> Vec<String> {
 }
 
 /// The annotator letter: empty but for two blank lines when no shift is anomalous, suspicious or duplicate.
-fn letter(rows: &str) -> String {
+fn letter(rows: &str, mistyped_rows: &str) -> String {
     let mut out = String::from("\n\n");
-    if rows.is_empty() {
-        return out;
+    if !rows.is_empty() {
+        out.push_str(&shift_letter(rows));
     }
+    if !mistyped_rows.is_empty() {
+        out.push_str(concat!(
+            "Residue Type Assignments:\n\n",
+            "The carbon chemical shifts assigned to the following residues are not \n",
+            "consistent with their residue type, whichever of the residue's carbons each \n",
+            "shift is given to, by the same software.  This can mean that the shifts \n",
+            "belong to another residue.  For each residue the table lists the carbon \n",
+            "shifts that were tested and, on the line below, the residue types of the \n",
+            "sequence that they fit best, with the probability of each.  Please verify \n",
+            "these assignments.\n\n",
+            "Mol  Res.    Res.    Carbon chemical shifts\n",
+            "ID   #       Type\n",
+            "-----------------------------------------------------------------------------\n",
+        ));
+        out.push_str(mistyped_rows);
+        out.push('\n');
+    }
+    if !rows.is_empty() || !mistyped_rows.is_empty() {
+        out.push_str("\nThe full report is available from this URL:\n\n");
+    }
+    out
+}
+
+fn shift_letter(rows: &str) -> String {
+    let mut out = String::new();
     out.push_str("Anomalous Chemical Shift Assignments:\n\n");
     out.push_str(concat!(
         "The assigned chemical shifts in the following table have been reported as \n",
@@ -730,11 +858,11 @@ fn letter(rows: &str) -> String {
         "-----------------------------------------------------------------------------\n",
     ));
     out.push_str(rows);
-    out.push_str("\nThe full report is available from this URL:\n\n");
     out
 }
 
-fn star_report(entry_id: &str, residues: &str, shifts: &str, prtl: &str) -> String {
+fn star_report(entry_id: &str, residues: &str, shifts: &str, prtl: &str, list_column: bool) -> String {
+    let last_tags = if list_column { "    _AVS_analysis.AVS_report_ID\n    _AVS_analysis.Assigned_chem_shift_list_ID\n\n" } else { "    _AVS_analysis.AVS_report_ID\n\n" };
     let mut out = String::new();
     out.push_str("\n\n");
     write!(out, "data_AVS_bmrb_pdb_report_{}\n\n", entry_id).unwrap();
@@ -754,7 +882,7 @@ fn star_report(entry_id: &str, residues: &str, shifts: &str, prtl: &str) -> Stri
         ] {
             writeln!(out, "    _AVS_analysis.{}", tag).unwrap();
         }
-        out.push_str("    _AVS_analysis.AVS_report_ID\n\n");
+        out.push_str(last_tags);
         out.push_str(residues);
         out.push_str("\nstop_\n\n");
     }
@@ -766,7 +894,7 @@ fn star_report(entry_id: &str, residues: &str, shifts: &str, prtl: &str) -> Stri
         ] {
             writeln!(out, "    _AVS_analysis.{}", tag).unwrap();
         }
-        out.push_str("    _AVS_analysis.AVS_report_ID\n\n");
+        out.push_str(last_tags);
         out.push_str(shifts);
         out.push_str("\nstop_\n\n");
     }
@@ -775,7 +903,7 @@ fn star_report(entry_id: &str, residues: &str, shifts: &str, prtl: &str) -> Stri
         for tag in ["Assembly_ID", "Entity_assembly_ID", "Entity_ID", "Comp_index_ID", "Comp_ID", "PRTL_comp_type", "PRTL_probability_score", "Entry_ID"] {
             writeln!(out, "    _AVS_analysis.{}", tag).unwrap();
         }
-        out.push_str("    _AVS_analysis.AVS_report_ID\n\n");
+        out.push_str(last_tags);
         out.push_str(prtl);
         out.push_str("\nstop_\n\n");
     }
