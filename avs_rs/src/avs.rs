@@ -1,7 +1,7 @@
 //! validate_assignments_31.pl, for the two reports the release makes: the full report (-nitrogen -fmean -aromatic
 //! -std) and the anomalous report (-anomalous -star-output, which implies the same options), made in one pass.
 //!
-//! It works on what the Perl reader takes from the entry (libraries/annotation/avs_input.py), and gives the same
+//! It works on what the Perl reader takes from the entry (python/avs_rs/input.py), and gives the same
 //! reports, but for two things that Perl takes from the order of its hashes, which is random unless PERL_HASH_SEED is
 //! fixed, and depends on the build of perl when it is:
 //!

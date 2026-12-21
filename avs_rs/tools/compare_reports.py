@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """ Compares the reports the Rust AVS (avs_rs) makes with the Perl AVS's.
 
-  compare_reports.py [-j JOBS] [--avs-dir DIR] [--keep DIR] [--suspicious] file.str ...
+  compare_reports.py --avs-dir DIR [-j JOBS] [--keep DIR] [--suspicious] file.str ...
 
+DIR is a checkout of the Perl AVS, which is in the main branch of this repository (git worktree add DIR main).
 Each file is a copy of an entry as avs_rs.entry_text() makes it (the Perl reads it; the Rust is given what
 read_avs_input() reads from it). The Perl is run with PERL_HASH_SEED=0. The full reports must
 be the same but for the order of the residues in "HN Overlap" lines, which Perl takes from its hashes; the anomalous
@@ -27,9 +28,6 @@ import avs_rs
 
 # Perl walks hashes in a random order each run, so without a fixed seed AVS lists some things in another order each time
 AVS_ENV = dict(os.environ, PERL_HASH_SEED="0", PERL_PERTURB_KEYS="0")
-# The directory with validate_assignments_31.pl: the top of this repository
-AVS_DIR = os.path.realpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", ".."))
-
 
 def avs_entry_id(name):
     """ The entry ID AVS takes from the file name it's given: the first number in it. """
@@ -126,7 +124,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Compare the Rust AVS's reports with the Perl's.")
     parser.add_argument("files", nargs="+")
     parser.add_argument("-j", "--jobs", type=int, default=os.cpu_count())
-    parser.add_argument("--avs-dir", default=AVS_DIR, help="where validate_assignments_31.pl is (default: this repository)")
+    parser.add_argument("--avs-dir", required=True,
+                        help="where validate_assignments_31.pl is: a checkout of this repository's main branch")
     parser.add_argument("--suspicious", action="store_true",
                         help="compare the STAR report with the anomalous and suspicious residues")
     parser.add_argument("--keep", help="directory to save the reports that differ to")

@@ -3,7 +3,9 @@
 # Writes the statistics and shift order rules that AVS (validate_assignments_31.pl) builds into itself as JSON, for
 # the Rust port to embed:
 #
-#   tools/dump_tables.pl /projects/BMRB/software/avs/validate_assignments_31.pl > src/tables.json
+#   tools/dump_tables.pl PERL_AVS/validate_assignments_31.pl > src/tables.json
+#
+# where PERL_AVS is a checkout of the main branch of this repository.
 #
 # The subroutines that build them (initialize_amino_acid_stats and initialize_rules, which run to the end of the
 # script) are taken out of the script and run, as AVS runs them for the reports the release makes: with aromatics,
