@@ -56,7 +56,9 @@ def perl_reports(avs_dir: str, path: str):
         elif b"Overall: Anomalous" in full:
             anomalous = subprocess.run([script, *FLAGS, "-anomalous", "-star-output", name], cwd=work, env=AVS_ENV,
                                        capture_output=True).stdout
-        return full, anomalous, time.monotonic() - start
+        elapsed = time.monotonic() - start
+        letter = subprocess.run([script, *FLAGS, "-anno_ltr", name], cwd=work, env=AVS_ENV, capture_output=True).stdout
+        return full, anomalous, letter, elapsed
 
 
 def rust_reports(path: str):
@@ -65,9 +67,12 @@ def rust_reports(path: str):
         text = source.read()
     statuses = ["Anomalous", "Suspicious"] if SUSPICIOUS else ["Anomalous"]
     full, anomalous = avs_rs.run(avs_entry_id(os.path.basename(path)), json.dumps(avs_rs.read_avs_input(text)), statuses)
+    elapsed = time.monotonic() - start
     encode = lambda _: _.encode("utf-8", errors="surrogateescape")  # noqa: E731
     full = encode(full)
-    return full, encode(anomalous) if SUSPICIOUS or b"Overall: Anomalous" in full else None, time.monotonic() - start
+    # The Perl's letter is two blank lines when it has no rows; letter() gives "" then
+    letter = encode(avs_rs.letter(avs_entry_id(os.path.basename(path)), text) or "\n\n")
+    return full, encode(anomalous) if SUSPICIOUS or b"Overall: Anomalous" in full else None, letter, elapsed
 
 
 def overlap_free(report: bytes) -> str:
@@ -80,8 +85,8 @@ def compare(args):
     global SUSPICIOUS
     avs_dir, path, keep, SUSPICIOUS = args
     try:
-        perl_full, perl_anomalous, perl_time = perl_reports(avs_dir, path)
-        rust_full, rust_anomalous, rust_time = rust_reports(path)
+        perl_full, perl_anomalous, perl_letter, perl_time = perl_reports(avs_dir, path)
+        rust_full, rust_anomalous, rust_letter, rust_time = rust_reports(path)
     except Exception as error:
         return path, "error", f"{type(error).__name__}: {error}", 0, 0
     problems = []
@@ -103,10 +108,18 @@ def compare(args):
                                         rust_anomalous.decode(errors="replace").splitlines(), "perl", "rust",
                                         lineterm="", n=1)
             problems.append("anomalous report differs:\n" + "\n".join(list(diff)[:40]))
+    if perl_letter != rust_letter:
+        if sorted(perl_letter.splitlines()) == sorted(rust_letter.splitlines()):
+            reordered = True
+        else:
+            diff = difflib.unified_diff(perl_letter.decode(errors="replace").splitlines(),
+                                        rust_letter.decode(errors="replace").splitlines(), "perl", "rust", lineterm="", n=1)
+            problems.append("annotator letter differs:\n" + "\n".join(list(diff)[:40]))
     if (problems or reordered) and keep:
         base = os.path.join(keep, os.path.basename(path))
         for suffix, content in ((".perl.full", perl_full), (".rust.full", rust_full),
-                                (".perl.anomalous", perl_anomalous), (".rust.anomalous", rust_anomalous)):
+                                (".perl.anomalous", perl_anomalous), (".rust.anomalous", rust_anomalous),
+                                (".perl.letter", perl_letter), (".rust.letter", rust_letter)):
             if content is not None:
                 with open(base + suffix, "wb") as out:
                     out.write(content)

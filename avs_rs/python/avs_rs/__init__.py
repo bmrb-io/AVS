@@ -13,9 +13,11 @@ import json
 from typing import Iterable, Optional, Tuple
 
 from ._avs_rs import TABLES_SOURCE, run
+from ._avs_rs import letter as _letter
 from .input import AvsInputError, read_avs_input
 
-__all__ = ["AVS_CATEGORIES", "AvsInputError", "TABLES_SOURCE", "entry_text", "read_avs_input", "reports", "run"]
+__all__ = ["AVS_CATEGORIES", "AvsInputError", "TABLES_SOURCE", "entry_text", "letter", "read_avs_input", "reports",
+           "run"]
 
 # The saveframes AVS's checks use: its residues and their shifts come from the entity and assigned chemical shift
 # saveframes (it reads peak lists, coupling constants and secondary structure too, but doesn't use them). The Perl's
@@ -44,3 +46,10 @@ def reports(entry_id: str, text: str, star_statuses: Optional[Iterable[str]] = N
     fails on it. """
     statuses = None if star_statuses is None else list(star_statuses)
     return run(entry_id, json.dumps(read_avs_input(text)), statuses)
+
+
+def letter(entry_id: str, text: str) -> str:
+    """ The annotator letter on the entry in text (the Perl's -anno_ltr): the table of the shifts AVS finds anomalous,
+    suspicious or duplicate, for the author to verify, or "" if there are none. Raises as reports() does. """
+    made = _letter(entry_id, json.dumps(read_avs_input(text)))
+    return made if made.strip("\n") else ""

@@ -30,6 +30,12 @@ pub fn run_json_with(entry_id: &str, input_json: &str, star_statuses: &[&str]) -
     Ok((reports.full, reports.anomalous))
 }
 
+/// The annotator letter (the Perl's -anno_ltr), from the same JSON.
+pub fn letter_json(entry_id: &str, input_json: &str) -> Result<String, String> {
+    let input: avs::Input = serde_json::from_str(input_json).map_err(|error| format!("bad AVS input: {}", error))?;
+    Ok(avs::run(entry_id, &input).letter)
+}
+
 #[cfg(feature = "python")]
 mod python {
     use pyo3::exceptions::PyValueError;
@@ -47,9 +53,16 @@ mod python {
         .map_err(PyValueError::new_err)
     }
 
+    /// letter(entry_id, input_json) -> the annotator letter
+    #[pyfunction]
+    fn letter(py: Python<'_>, entry_id: &str, input_json: &str) -> PyResult<String> {
+        py.allow_threads(|| super::letter_json(entry_id, input_json)).map_err(PyValueError::new_err)
+    }
+
     #[pymodule]
     fn _avs_rs(module: &Bound<'_, PyModule>) -> PyResult<()> {
         module.add_function(wrap_pyfunction!(run, module)?)?;
+        module.add_function(wrap_pyfunction!(letter, module)?)?;
         module.add("TABLES_SOURCE", "validate_assignments_31.pl")?;
         Ok(())
     }

@@ -67,6 +67,35 @@ pub struct ResidueIn {
 pub struct Reports {
     pub full: String,
     pub anomalous: String,
+    /// The Perl's -anno_ltr output: the table of anomalous, suspicious and duplicate shifts that annotators send to
+    /// the author
+    pub letter: String,
+}
+
+/// A row of the annotator letter's table for a shift whose comment is (A), (S) or (D), as the Perl lays it out:
+/// its padding goes by the lengths of the values, for those lengths it was written for.
+fn letter_row(index: &str, comp_id: &str, atom: &str, value: &str, code: &str, mean: &str, std: &str) -> String {
+    let spaces = |count: usize| " ".repeat(count);
+    let ws1 = match index.len() { 2 => 6, 3 => 5, 4 => 3, _ => 7 };
+    let ws3 = match atom.len() { 2 => 6, 4 => 4, 1 => 7, _ => 5 };
+    let before_code = match value.len() { 6 => 4, 4 => 6, 3 => 7, 5 => 5, 7 => 3, 8 => 2, _ => 4 };
+    let std_info = format!("{} ", std);
+    let expected = if mean.is_empty() {
+        format!("     .         {}", std_info)
+    } else {
+        match mean.len() {
+            5 => format!("     {}     {}", mean, std_info),
+            6 => format!("    {}    {}", mean, std_info),
+            length @ (1..=4 | 7 | 8) => format!("     {}{}{}", mean, spaces(10 - length), std_info),
+            // The Perl has no case for a longer mean, and leaves the expected shift and its deviation out
+            _ => String::new(),
+        }
+    };
+    let ws4 = match std_info.len() { 3 => 5, 5 => 3, 6 => 2, 2 => 6, 1 => 7, _ => 4 };
+    format!(
+        " 1   {}{}{}     {}{}{}{}{}{}{} ?       ? \n",
+        index, spaces(ws1), comp_id, atom, spaces(ws3), value, spaces(before_code), code, expected, spaces(ws4)
+    )
 }
 
 fn first(values: &[String]) -> &str {
@@ -361,6 +390,7 @@ pub fn run_with(entry_id: &str, input: &Input, star_statuses: &[&str]) -> Report
     let mut star_residues = String::new();
     let mut star_shifts = String::new();
     let mut star_prtl = String::new();
+    let mut letter_rows = String::new();
     let mut error_summary = String::new();
     let mut typing_counts = Counts::default();
     let mut shift_counts = Counts::default();
@@ -573,6 +603,18 @@ pub fn run_with(entry_id: &str, input: &Input, star_statuses: &[&str]) -> Report
             }
             full.push_str("\n\n");
 
+            // The annotator letter has the anomalous, suspicious and duplicate shifts of every residue
+            for nucleus in NUCLEI {
+                for atom in sorted_shifts(nucleus) {
+                    let code = comments.get(atom).copied().unwrap_or("").trim_matches(|c| c == '(' || c == ')');
+                    if !["A", "S", "D"].contains(&code) {
+                        continue;
+                    }
+                    let stat = tables.stat(aa, atom).expect("a shift with one of these comments has statistics");
+                    letter_rows.push_str(&letter_row(index, &comp_id, atom, first(shift_values(atom)), code, &stat.mean.text, &fmt(stat.variance.sqrt())));
+                }
+            }
+
             // The STAR report has only the residues with the overall statuses asked for
             if !star_statuses.contains(&overall) {
                 continue;
@@ -653,7 +695,7 @@ pub fn run_with(entry_id: &str, input: &Input, star_statuses: &[&str]) -> Report
         full.push_str(&error_summary);
     }
 
-    Reports { full, anomalous: star_report(entry_id, &star_residues, &star_shifts, &star_prtl) }
+    Reports { full, anomalous: star_report(entry_id, &star_residues, &star_shifts, &star_prtl), letter: letter(&letter_rows) }
 }
 
 /// The atoms an amino acid has statistics for, in a fixed order (shift_order() then sorts them).
@@ -661,6 +703,35 @@ fn ave_atoms(tables: &Tables, aa: &str) -> Vec<String> {
     let mut atoms: Vec<String> = tables.stats.get(aa).map(|atoms| atoms.keys().cloned().collect()).unwrap_or_default();
     atoms.sort();
     atoms
+}
+
+/// The annotator letter: empty but for two blank lines when no shift is anomalous, suspicious or duplicate.
+fn letter(rows: &str) -> String {
+    let mut out = String::from("\n\n");
+    if rows.is_empty() {
+        return out;
+    }
+    out.push_str("Anomalous Chemical Shift Assignments:\n\n");
+    out.push_str(concat!(
+        "The assigned chemical shifts in the following table have been reported as \n",
+        "anomalous, suspicious, or duplicate (A, S or D respectively, in the Error Msg. \n",
+        "column) by the software currently employed by BMRB to check for chemical shift \n",
+        "outliers [Moseley, et al., J. Biomol. NMR 28, 341-355 (2004)].  Please verify \n",
+        "these assignments by replacing the question marks in the 'Code' column of the \n",
+        "table with the appropriate code.  The codes to use are: V = verified, \n",
+        "D = delete, and R = replace.  Where R is indicated, please supply the revised \n",
+        "chemical shift value in the Replace C.S. column of the table.  If there are a \n",
+        "large number of revised chemical shifts, it may be more convenient to edit the \n",
+        "full NMR-STAR file.  Please inform the annotator in charge of the entry of your \n",
+        "modifications.\n\n",
+        "                                                               Author Verify\n",
+        "Mol  Res.    Res.    Atom    Observed  Error Expected  Std.    Code    Replace\n",
+        "ID   #       Type    ID      C.S.      Msg.  C.S.      Dev.            C.S.\n",
+        "-----------------------------------------------------------------------------\n",
+    ));
+    out.push_str(rows);
+    out.push_str("\nThe full report is available from this URL:\n\n");
+    out
 }
 
 fn star_report(entry_id: &str, residues: &str, shifts: &str, prtl: &str) -> String {

@@ -60,6 +60,10 @@ The statistics and the rules are those built into the Perl (`avs_rs/src/tables.j
   whose overall status was asked for: Anomalous by default, or Anomalous and Suspicious. It has three loops, all of
   the category `_AVS_analysis`: the residues and their statuses (a residue that breaks several shift order rules has
   a further row for each), their shifts, and their PRTLs. Unsupported residues are always in it.
+- The **annotator letter** is a text table of every shift that is anomalous, suspicious or duplicate, whatever its
+  residue's overall status, with the expected shift and its standard deviation, and columns for the author to mark
+  each as verified, to delete or to replace. Annotators send it to the author of a deposition. Its "Mol ID" column
+  is always 1.
 
 ## Limits
 
@@ -80,9 +84,10 @@ These are AVS's own, and the port keeps them so that its reports are the Perl's.
     text = avs_rs.entry_text(entry)                      # the copy of a pynmrstar Entry that AVS reads
     full, star = avs_rs.reports(entry_id, text)          # the full report, and the STAR report of anomalous residues
     full, star = avs_rs.reports(entry_id, text, ("Anomalous", "Suspicious"))
+    letter = avs_rs.letter(entry_id, text)               # the annotator letter, or "" if it has no shifts
 
 `entry_text()` makes a copy of the entry with only its assembly, entity and assigned chemical shift saveframes. The
-third argument of `reports()` chooses the residues of the STAR report by overall status. `reports()` raises
+third argument of `reports()` chooses the residues of the STAR report by overall status. Both functions raise
 `avs_rs.AvsInputError` if the entry can't be read, and `ValueError` if AVS fails on it. The package doesn't need
 pynmrstar itself: `entry_text()` works on the Entry it's given.
 
@@ -139,8 +144,8 @@ The reports are the same but for what the Perl takes from the order of its hashe
 The tools need a checkout of the Perl, from the `main` branch: `git worktree add ../avs-perl main`.
 
 - `tools/compare_reports.py --avs-dir ../avs-perl file.str ...` runs both on copies of entries made by
-  `entry_text()` and compares the reports (HN overlap lines as sets); with `--suspicious`, the STAR report with the
-  anomalous and the suspicious residues.
+  `entry_text()` and compares the reports (HN overlap lines as sets) and the annotator letter; with `--suspicious`,
+  the STAR report with the anomalous and the suspicious residues.
 - `tools/compare_input.py ../avs-perl file.str ...` compares what `input.py` reads with what `BMRB31Parsing.pm`
   reads (`tools/dump_input.pl`).
 - `tools/dump_tables.pl` rewrites `src/tables.json` from `validate_assignments_31.pl`; rerun it if the statistics or
