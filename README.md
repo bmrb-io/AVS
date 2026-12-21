@@ -98,7 +98,7 @@ chain's shifts in that list. What it makes differs from the Perl's reports in th
   residues that are Mistyped or Anomalous overall (or the statuses given as the second argument, which may include
   Suspicious); `reported` says whether there are any;
 - the letter has each chain's ID in its "Mol ID" column, and after the table of shifts a table of the Mistyped
-  residues, with the carbon shifts that were tested and the residue types they fit best.
+  residues, with the carbon shifts that were tested.
 
 An entity with no shifts in any list is not reported on. The functions below make the reports as the Perl does, for
 the entry as a whole, and are what the port is checked against the Perl with:

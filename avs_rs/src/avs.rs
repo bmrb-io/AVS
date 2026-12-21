@@ -703,18 +703,11 @@ fn analyse(entry_id: &str, input: &Input, star_statuses: &[&str], scope: Option<
                 }
             }
 
-            // The letter's table of mistyped residues: the carbon shifts typing went by, and what they fit
+            // The letter's table of mistyped residues, with the carbon shifts typing went by. The residue types the
+            // shifts fit better aren't listed: cysteine's statistics are so broad that it's the best fit of most.
             if overall == "Mistyped" {
                 let carbons: Vec<String> = typing_shifts.iter().map(|(atom, _)| format!("{} {}", atom, first(shift_values(atom)))).collect();
-                let fits: Vec<String> = prtl
-                    .iter()
-                    .map(|(typed, p)| (typed, truncated(*p)))
-                    .filter(|(_, value)| *value > 0.0)
-                    .take(3)
-                    .map(|(typed, value)| format!("{} {}", convert_aa1to3(typed).to_uppercase(), fmt(value)))
-                    .collect();
                 writeln!(mistyped_rows, " {:<4}{:<8}{:<8}{}", chain, index, comp_id, carbons.join(", ")).unwrap();
-                writeln!(mistyped_rows, "                     fit: {}", if fits.is_empty() { "no residue type in the sequence".to_string() } else { fits.join(", ") }).unwrap();
             }
 
             // The STAR report has only the residues with the overall statuses asked for
@@ -817,13 +810,12 @@ fn letter(rows: &str, mistyped_rows: &str) -> String {
     if !mistyped_rows.is_empty() {
         out.push_str(concat!(
             "Residue Type Assignments:\n\n",
-            "The carbon chemical shifts assigned to the following residues are not \n",
-            "consistent with their residue type, whichever of the residue's carbons each \n",
-            "shift is given to, by the same software.  This can mean that the shifts \n",
-            "belong to another residue.  For each residue the table lists the carbon \n",
-            "shifts that were tested and, on the line below, the residue types of the \n",
-            "sequence that they fit best, with the probability of each.  Please verify \n",
-            "these assignments.\n\n",
+            "The same software finds the carbon chemical shifts assigned to the following \n",
+            "residues inconsistent with their residue type, whichever of the residue's \n",
+            "carbons each shift is given to.  One or more of the shifts listed may be \n",
+            "assigned to the wrong residue or atom, or be mistyped.  If many residues are \n",
+            "listed, the carbon chemical shift referencing may be the cause.  Please \n",
+            "verify these assignments.\n\n",
             "Mol  Res.    Res.    Carbon chemical shifts\n",
             "ID   #       Type\n",
             "-----------------------------------------------------------------------------\n",

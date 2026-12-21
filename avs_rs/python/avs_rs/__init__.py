@@ -112,7 +112,7 @@ def entry_reports(entry, star_statuses: Iterable[str] = ("Mistyped", "Anomalous"
     under a heading, and the letter's rows are under headings too. The STAR report has each chain's Entity_assembly_ID
     (reports() writes 1), an Assigned_chem_shift_list_ID column, and the residues whose overall status is one of
     star_statuses: "Mistyped" (which reports() can't give), "Anomalous", "Suspicious". The letter also has a table
-    of the mistyped residues.
+    of the mistyped residues and their carbon shifts.
 
     An entry with no assigned chemical shifts is run as a whole, as chain 1 of list 1, which reports its residues
     with nothing to check. Raises as reports() does. """
